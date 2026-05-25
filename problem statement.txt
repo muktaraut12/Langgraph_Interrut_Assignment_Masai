@@ -1,0 +1,99 @@
+Problem Statement:
+
+
+
+A backend engineer at a financial services company is building a LangGraph-powered loan approval pipeline. The pipeline must:
+
+
+
+Check whether the loan amount qualifies for automatic approval (amounts of 50,000 or less are auto-approved).
+
+For amounts above 50,000, pause execution and wait for a human underwriter to provide a decision.
+
+Record every processing step in a cumulative audit log that persists across invocations.
+
+Produce a final loan status message.
+
+The engineer must implement this pipeline as a LangGraph graph with InMemorySaver checkpointing, an Annotated[list[str], operator.add] audit log field in state, and human-in-the-loop via interrupt() and Command.
+
+
+
+Constraints & Requirements:
+
+
+
+Use TypedDict from typing_extensions to define the state with exactly these fields: applicant_id (str), loan_amount (float), approved (bool), audit_log (Annotated[list[str], operator.add]), final_status (str).
+
+Node 1 (check_loan_request): if loan_amount <= 50000, set approved = True and append "Auto-approved: amount within threshold" to the audit log; otherwise append "Escalated: amount exceeds threshold" (do not set approved here).
+
+Node 2 (underwriter_review): if loan_amount <= 50000, return {} (no-op). Otherwise call interrupt() with a dict containing applicant_id, loan_amount, and "question": "Approve this loan?". Set approved from the returned human decision dict's "approved" key.
+
+Node 3 (finalize_loan): build final_status as "Loan for {applicant_id} APPROVED: {loan_amount}" or "Loan for {applicant_id} REJECTED: {loan_amount}" based on state["approved"]; append that same string to audit_log.
+
+Compile the graph with InMemorySaver.
+
+Use a unique thread_id per loan case.
+
+Demonstrate the full execution for both test cases below.
+
+Inlined Sample Data & Inputs:
+
+
+
+Two test cases are provided inline. Your solution must handle both correctly.
+
+
+
+Test Case 1 — auto-approval (loan_amount ≤ 50,000):
+
+
+
+applicant_id = "APP-001"
+
+loan_amount = 30000.0
+
+approved = False
+
+audit_log = []
+
+final_status = ""
+
+thread_id = "loan-APP-001"
+
+Expected final_status: "Loan for APP-001 APPROVED: 30000.0"
+
+
+
+Expected audit_log after the single invocation: ["Auto-approved: amount within threshold", "Loan for APP-001 APPROVED: 30000.0"]
+
+
+
+Test Case 2 — human review required (loan_amount > 50,000):
+
+
+
+applicant_id = "APP-002"
+
+loan_amount = 80000.0
+
+approved = False
+
+audit_log = []
+
+final_status = ""
+
+thread_id = "loan-APP-002"
+
+First invocation pauses at underwriter_review (interrupt fires).
+
+
+
+Second invocation: Command(resume={"approved": True}) with the same thread_id.
+
+
+
+Expected final_status: "Loan for APP-002 APPROVED: 80000.0"
+
+
+
+Expected audit_log after both invocations: ["Escalated: amount exceeds threshold", "Loan for APP-002 APPROVED: 80000.0"]
